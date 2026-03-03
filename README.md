@@ -20,5 +20,5 @@ The key folder is:
 Geometry is stored in:
 
 - `LefkandiToumbaOpenFOAMcases/geometry/`  
-  Contains STL files for the apsidal building (and any auxiliary geometry) for all studied angles of attack.
+  Contains STL files for the apsidal building for all studied angles of attack.
 
