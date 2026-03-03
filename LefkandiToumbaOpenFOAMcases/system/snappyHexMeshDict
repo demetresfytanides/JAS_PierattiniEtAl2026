@@ -1,0 +1,179 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2506                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      snappyHexMeshDict;
+}
+
+// Turn stages on/off
+castellatedMesh true;
+snap            true;
+addLayers       false;
+
+// ======================================================================
+// Geometry
+// ======================================================================
+
+geometry
+{
+    // STL – one per case, placed as constant/triSurface/building.stl
+    Lefkandi_0deg.stl
+    {
+        type triSurfaceMesh;
+        name building;
+    }
+
+    // Outer coarse refinement box (level 1)
+    coarseBox
+    {
+        type searchableBox;
+        min ( -36.60408  -45.75510   0.0      );
+        max ( 109.81224   45.75510  36.60408  );
+    }
+
+    // Inner fine refinement box (level 2)
+    fineBox
+    {
+        type searchableBox;
+        min ( -18.30204  -27.45306   0.0      );
+        max (  36.60408   27.45306  27.45306  );
+    }
+}
+
+// ======================================================================
+// Castellated mesh controls
+// ======================================================================
+
+castellatedMeshControls
+{
+    maxLocalCells       2000000;
+    maxGlobalCells      20000000;     // 20M
+    minRefinementCells  10;
+    nCellsBetweenLevels 2;            // a bit tighter transition, fewer cells
+
+    features ();
+
+    // Surface refinement on building
+    refinementSurfaces
+    {
+        building
+        {
+            // level (min max)
+            // min 1, max 2 gives slightly finer skin without going crazy
+            level (1 2);
+
+            patchInfo
+            {
+                type wall;
+            }
+        }
+    }
+
+    resolveFeatureAngle 30;
+
+    // Region-based refinement
+    refinementRegions
+    {
+        // Outer box: level 1
+        coarseBox
+        {
+            mode inside;
+            levels ((1e15 1));
+        }
+
+        // Inner box: level 2
+        fineBox
+        {
+            mode inside;
+            levels ((1e15 2));
+        }
+    }
+
+    locationInMesh (10 10 49);  // inside fluid, outside solid
+
+    allowFreeStandingZoneFaces true;
+}
+
+// ======================================================================
+// Snap controls
+// ======================================================================
+
+snapControls
+{
+    nSmoothPatch       3;
+    tolerance          2.0;
+    nSolveIter         30;
+    nRelaxIter         5;
+
+    nFeatureSnapIter   10;
+    implicitFeatureSnap false;
+    explicitFeatureSnap true;
+    multiRegionFeatureSnap false;
+}
+
+// ======================================================================
+// Layer controls (off for now)
+// ======================================================================
+
+addLayersControls
+{
+    relativeSizes          true;
+    layers                 {};
+    expansionRatio         1.2;
+    finalLayerThickness    0.3;
+    minThickness           0.1;
+
+    nGrow                  0;
+
+    featureAngle           60;
+    slipFeatureAngle       30;
+    nRelaxIter             5;
+    nSmoothSurfaceNormals  1;
+    nSmoothNormals         3;
+    nSmoothThickness       10;
+    maxFaceThicknessRatio  0.5;
+    maxThicknessToMedialRatio 0.3;
+    minMedianAxisAngle     90;
+    nBufferCellsNoExtrude  0;
+
+    nLayerIter             50;
+    nRelaxedIter           20;
+}
+
+// ======================================================================
+// Mesh quality
+// ======================================================================
+
+meshQualityControls
+{
+    maxNonOrtho             65;
+    maxBoundarySkewness     20;
+    maxInternalSkewness     4;
+    maxConcave              80;
+    minVol                  1e-13;
+    minTetQuality           1e-9;
+    minArea                 -1;
+    minTwist                0.02;
+    minDeterminant          0.001;
+    minFaceWeight           0.05;
+    minVolRatio             0.01;
+    minTriangleTwist        -1;
+    nSmoothScale            4;
+    errorReduction          0.75;
+
+    relaxed
+    {
+        maxNonOrtho         75;
+    }
+}
+
+debug 0;
+mergeTolerance 1e-6;

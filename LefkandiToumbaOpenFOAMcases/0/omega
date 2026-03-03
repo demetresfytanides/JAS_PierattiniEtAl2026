@@ -1,0 +1,179 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2506                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      omega;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+#include        "include/initialConditions"
+
+dimensions      [0 0 -1 0 0 0 0];
+
+internalField   uniform $turbulentOmega;
+
+boundaryField
+{
+    #includeEtc "caseDicts/setConstraintTypes"
+
+//    #include "include/fixedInlet"
+
+
+inlet
+{
+    type            codedFixedValue;
+    value           uniform 1.0;    // dummy, overwritten
+    redirectType    WTInletOmega;
+
+    codeInclude
+    #{
+        #include "fvCFD.H"
+        #include <fstream>
+        #include <sstream>
+        #include <vector>
+        #include <string>
+        #include <cctype>
+    #};
+
+//    codeOptions
+//    #{
+//        -I$(LIB_SRC)/finiteVolume/lnInclude
+//        -lOpenFOAM
+//        -lfiniteVolume
+//    #};
+
+    code
+    #{
+        using namespace Foam;
+
+        const fvPatch& p = patch();
+        scalarField& field = *this;
+
+        static bool profileLoaded = false;
+        static List<scalar> zProf;
+        static List<scalar> omegaProf;
+
+        if (!profileLoaded)
+        {
+            Info<< "WTInletOmega: reading constant/inletProfile.dat" << nl << endl;
+
+            std::ifstream in("constant/inletProfile.dat");
+            if (!in)
+            {
+                FatalErrorInFunction
+                    << "Cannot open constant/inletProfile.dat" << nl
+                    << exit(FatalError);
+            }
+
+            std::vector<scalar> zVec;
+            std::vector<scalar> omegaVec;
+            std::string line;
+
+            while (std::getline(in, line))
+            {
+                // Skip empty/comment lines
+                bool allSpace = true;
+                char firstNonSpace = '\0';
+                for (char c : line)
+                {
+                    if (!std::isspace(static_cast<unsigned char>(c)))
+                    {
+                        allSpace = false;
+                        firstNonSpace = c;
+                        break;
+                    }
+                }
+                if (allSpace || firstNonSpace == '#') continue;
+
+                std::istringstream iss(line);
+                scalar z, U, k, omega;
+                iss >> z >> U >> k >> omega;
+
+                if (!iss.fail())
+                {
+                    zVec.push_back(z);
+                    omegaVec.push_back(omega);
+                }
+            }
+
+            if (zVec.size() < 2)
+            {
+                FatalErrorInFunction
+                    << "WTInletOmega: Not enough valid data in inletProfile.dat"
+                    << nl << exit(FatalError);
+            }
+
+            const label n = zVec.size();
+            zProf.setSize(n);
+            omegaProf.setSize(n);
+
+            for (label i = 0; i < n; ++i)
+            {
+                zProf[i]      = zVec[i];
+                omegaProf[i]  = omegaVec[i];
+            }
+
+            profileLoaded = true;
+        }
+
+        auto interp = [&](scalar zq)->scalar
+        {
+            const label n = zProf.size();
+            if (zq <= zProf[0])   return omegaProf[0];
+            if (zq >= zProf[n-1]) return omegaProf[n-1];
+
+            for (label i = 0; i < n-1; ++i)
+            {
+                if (zq >= zProf[i] && zq <= zProf[i+1])
+                {
+                    scalar dz = zProf[i+1] - zProf[i];
+                    if (mag(dz) < SMALL) return omegaProf[i];
+
+                    scalar t = (zq - zProf[i]) / dz;
+                    return omegaProf[i] + t*(omegaProf[i+1] - omegaProf[i]);
+                }
+            }
+            return omegaProf[n-1];
+        };
+
+        const vectorField& Cf = p.Cf();
+        forAll (Cf, faceI)
+        {
+            scalar zc = Cf[faceI].z();
+            field[faceI] = interp(zc);
+        }
+    #};
+}
+
+    outlet
+    {
+        type            inletOutlet;
+        inletValue      $internalField;
+        value           $internalField;
+    }
+
+    ground
+    {
+        type            omegaWallFunction;
+        value           $internalField;
+    }
+
+    building
+    {
+        type            omegaWallFunction;
+        value           $internalField;
+    }
+
+    #include "include/frontBackUpperPatches"
+}
+
+
+// ************************************************************************* //

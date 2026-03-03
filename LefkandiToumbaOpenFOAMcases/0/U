@@ -1,0 +1,161 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2506                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volVectorField;
+    object      U;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+#include        "include/initialConditions"
+
+dimensions      [0 1 -1 0 0 0 0];
+
+internalField   uniform $flowVelocity;
+
+boundaryField
+{
+    #includeEtc "caseDicts/setConstraintTypes"
+
+inlet
+{
+    type            codedFixedValue;
+    value           uniform (0 0 0);
+    redirectType    WTInletU;
+
+    codeInclude
+    #{
+        #include "fvCFD.H"
+        #include "IFstream.H"
+        #include "IStringStream.H"
+        #include "DynamicList.H"
+    #};
+
+    code
+    #{
+        using namespace Foam;
+
+        const fvPatch& p = patch();
+        vectorField& field = *this;
+
+        // Static storage for profile (simulation z & U)
+        static bool loaded = false;
+        static List<scalar> zProf;
+        static List<scalar> UProf;
+
+        if (!loaded)
+        {
+            Info<< "WTInletU: reading constant/inletProfile.dat" << nl << endl;
+
+            Foam::IFstream is("constant/inletProfile.dat");
+            if (!is.good())
+            {
+                FatalErrorInFunction
+                    << "Cannot open constant/inletProfile.dat"
+                    << exit(FatalError);
+            }
+
+            DynamicList<scalar> zTmp, uTmp;
+
+            while (is.good())
+            {
+                Foam::string line;
+                is.getLine(line);
+                if (!is.good()) break;
+                if (line.empty()) continue;
+                if (line[0] == '#') continue;
+
+                Foam::IStringStream lineStream(line);
+
+                scalar zVal, uVal;
+                // Read ONLY z and U, ignore any other columns
+                if (!(lineStream >> zVal >> uVal))
+                {
+                    Info<< "WTInletU: skipping bad line: \"" << line << "\"" << nl;
+                    continue;
+                }
+
+                zTmp.append(zVal);
+                uTmp.append(uVal);
+            }
+
+            if (zTmp.size() < 2)
+            {
+                FatalErrorInFunction
+                    << "Not enough valid data in inletProfile.dat"
+                    << exit(FatalError);
+            }
+
+            zProf.transfer(zTmp);
+            UProf.transfer(uTmp);
+
+            loaded = true;
+        }
+
+        auto interp = [](scalar z,
+                         const List<scalar>& x,
+                         const List<scalar>& y) -> scalar
+        {
+            const label n = x.size();
+
+            if (z <= x[0])   return y[0];
+            if (z >= x[n-1]) return y[n-1];
+
+            for (label i = 0; i < n-1; ++i)
+            {
+                if (z >= x[i] && z <= x[i+1])
+                {
+                    scalar t = (z - x[i])/(x[i+1] - x[i]);
+                    return y[i] + t*(y[i+1] - y[i]);
+                }
+            }
+            return y[n-1];
+        };
+
+        const vectorField& Cf = p.Cf(); // face centres
+
+        forAll(field, faceI)
+        {
+            const scalar z = Cf[faceI].z();     // simulation vertical coordinate
+            const scalar Ux = interp(z, zProf, UProf);
+            field[faceI] = vector(Ux, 0.0, 0.0);  // flow along +x
+        }
+    #};
+
+
+
+
+
+}
+
+    outlet
+    {
+        type            inletOutlet;
+        inletValue      uniform (0 0 0);
+        value           $internalField;
+    }
+
+    ground
+    {
+        type            fixedValue;
+        value           uniform (0 0 0);
+    }
+
+    building
+    {
+        type            fixedValue;
+        value          uniform (0 0 0);
+    }
+
+    #include "include/frontBackUpperPatches"
+}
+
+
+// ************************************************************************* //

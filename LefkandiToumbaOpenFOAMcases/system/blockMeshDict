@@ -1,0 +1,97 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2506                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      blockMeshDict;
+}
+
+convertToMeters 1.0;
+
+// x: [-88.73304, 207.69630]   (streamwise, ~296.4 m)
+// y: [-128.11428, 128.11428]  (spanwise,  ~256.2 m)
+// z: [0.0, 64.05714]          (vertical,  ~64.1 m)
+
+vertices
+(
+    ( -88.73304  -128.11428   0.005      )   // 0
+    ( 207.69630  -128.11428   0.005      )   // 1
+    ( 207.69630   128.11428   0.005      )   // 2
+    ( -88.73304   128.11428   0.005      )   // 3
+
+    ( -88.73304  -128.11428  64.05714  )   // 4
+    ( 207.69630  -128.11428  64.05714  )   // 5
+    ( 207.69630   128.11428  64.05714  )   // 6
+    ( -88.73304   128.11428  64.05714  )   // 7
+);
+
+blocks
+(
+    //               v0 v1 v2 v3 v4 v5 v6 v7       nx   ny   nz
+    hex (0 1 2 3 4 5 6 7) (240 260 80) simpleGrading (1 1 1)
+);
+
+edges
+(
+);
+
+boundary
+(
+    inlet
+    {
+        type patch;
+        faces
+        (
+            (0 3 7 4)   // x = x_min
+        );
+    }
+
+    outlet
+    {
+        type patch;
+        faces
+        (
+            (1 2 6 5)   // x = x_max
+        );
+    }
+
+    sides
+    {
+        type patch;
+        faces
+        (
+            (0 1 5 4)   // y = y_min
+            (3 2 6 7)   // y = y_max
+        );
+    }
+
+    top
+    {
+        type patch;
+        faces
+        (
+            (4 5 6 7)   // z = z_max
+        );
+    }
+
+    ground
+    {
+        type wall;
+        faces
+        (
+            (0 1 2 3)   // z = 0
+        );
+    }
+);
+
+mergePatchPairs
+(
+);

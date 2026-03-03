@@ -1,0 +1,29 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2506                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+
+forcesBuilding
+{
+    type            forces;
+    libs            (forces);
+
+    patches         (building);
+
+    // Density (incompressible)
+    rho             rhoInf;
+    rhoInf          1;          // [kg/m3], change if needed
+
+    // Reference point for moments
+    CofR            (0 0 0);
+    origin          (0 0 0);
+
+    writeControl    timeStep;
+    writeInterval   1;
+    log             yes;
+}
+
+// ************************************************************************* //
