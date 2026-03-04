@@ -4,7 +4,7 @@ This repository provides sample OpenFOAM case(s) and the STL geometries used for
 
 
 
-A. Pierattini, G. Blois, M. Hasegawa, D.K. Fytanidis, H. Sakaue (2026), Wind, Orientation, and Design in Early Iron Age Greece: A Fluid-Dynamics Approach
+A. Pierattini, G. Blois, M. Hasegawa, D.K. Fytanidis, H. Sakaue (2026), Wind, Orientation, and Design in Early Iron Age Greece: A Fluid-Dynamics Approach (submitted)
 
 ---
 
