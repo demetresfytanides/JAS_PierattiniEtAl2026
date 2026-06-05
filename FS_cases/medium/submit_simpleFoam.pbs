@@ -1,0 +1,45 @@
+#!/bin/bash
+#PBS -N FS_0deg_M
+#PBS -A crocus
+#PBS -q workq
+#PBS -l walltime=03:00:00
+#PBS -l select=2:ncpus=128:mpiprocs=64 -l place=scatter:exclhost
+#PBS -l filesystems=home:eagle
+#PBS -j eo
+#PBS -m be
+#PBS -M dfytanidis@anl.gov
+
+cd /lus/eagle/projects/Chicago_AIDT/dfytanidis/JAS_revision/field_scale/0deg_M
+ulimit -s unlimited
+
+module purge
+module load PrgEnv-gnu
+module load cray-mpich/9.0.1
+module load gcc-native/13.2
+source ~/OpenFOAM/OpenFOAM-v2312/etc/bashrc
+
+export LD_LIBRARY_PATH=~/lib_compat:$LD_LIBRARY_PATH
+
+date +%c
+echo "Case:        $(pwd)"
+echo "WM_PROJECT:  $WM_PROJECT_VERSION"
+which simpleFoam blockMesh snappyHexMesh
+
+blockMesh                | tee log.blockMesh
+surfaceFeatureExtract    | tee log.surfaceFeatureExtract
+checkMesh -allTopology -allGeometry | tee log.checkMesh.bg
+
+decomposePar -copyZero -force | tee log.decomposePar.bg
+
+mpiexec -np 128 snappyHexMesh -overwrite -parallel | tee log.snappyHexMesh
+mpiexec -np 128 checkMesh -allTopology -allGeometry -parallel | tee log.checkMesh.final
+
+reconstructParMesh -constant -mergeTol 1e-6 | tee log.reconstructParMesh
+rm -rf processor*
+decomposePar -force      | tee log.decomposePar
+
+mpiexec -np 128 simpleFoam -parallel | tee log.simpleFoam
+reconstructPar -latestTime | tee log.reconstructPar
+
+date +%c
+echo "DONE"

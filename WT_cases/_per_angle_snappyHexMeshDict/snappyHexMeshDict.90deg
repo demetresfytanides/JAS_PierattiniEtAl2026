@@ -1,0 +1,245 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2312                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      snappyHexMeshDict;
+}
+
+castellatedMesh true;
+snap            true;
+addLayers       true;
+
+// ----------------------------------------------------------------------
+// Geometry
+// ----------------------------------------------------------------------
+// Background dx = dy = dz ≈ 15 mm.
+//   refinement level n -> local cell size dx/2^n:
+//     L1=7.5mm  L2=3.75mm  L3=1.87mm  L4=0.94mm  L5=0.47mm  L6=0.23mm
+//   Building H = 18.3 mm, footprint 98.7 mm x 30.5 mm, LE 1.460, TE 1.559.
+geometry
+{
+    Lefkandi_90deg_model.stl
+    {
+        type triSurfaceMesh;
+        name building;
+    }
+
+    // Building 90° footprint: x ∈ [1.438, 1.468], y ∈ [-0.049, 0.049], z ∈ [0, 0.0183].
+    // Broadside-on: short streamwise (30 mm), wide spanwise (99 mm). Wider y for wake.
+
+    // Innermost wake (L3): wider y
+    innerWakeBox
+    {
+        type searchableBox;
+        min ( 1.438  -0.100   0.000 );
+        max ( 1.790   0.100   0.080 );
+    }
+
+    // Box hugging the model (L4). 1H upstream of LE (1.438-18mm=1.420) / 8H past TE.
+    nearBox
+    {
+        type searchableBox;
+        min ( 1.420  -0.080   0.000 );
+        max ( 1.580   0.080   0.080 );
+    }
+
+    // Outer wake (L2) — to outlet
+    wakeBox
+    {
+        type searchableBox;
+        min ( 1.438  -0.130   0.000 );
+        max ( 2.500   0.130   0.140 );
+    }
+
+    // Floor BL (full domain x, full y, z ≤ 60 mm) — L2
+    floorBox
+    {
+        type searchableBox;
+        min ( 1.406  -0.305   0.000 );
+        max ( 2.500   0.305   0.060 );
+    }
+
+    // Near-floor refinement around the building + downstream — L3, widened y
+    nearFloorBox
+    {
+        type searchableBox;
+        min ( 1.406  -0.150   0.000 );
+        max ( 1.790   0.150   0.030 );
+    }
+
+    // Inlet BL refinement: thin slab at the inlet (x = 1.406 → 1.500, ~5H wide)
+    // covering the full BL height (z ≤ 60 mm). Resolves the inflow gradient
+    // with L4 cells (0.94 mm) so the imposed PIV profile is properly transferred
+    // into the domain rather than sampled only at the coarse bg-cell centroids.
+    inletBox
+    {
+        type searchableBox;
+        min ( 1.406  -0.305   0.000 );
+        max ( 1.500   0.305   0.060 );
+    }
+}
+
+// ----------------------------------------------------------------------
+// Castellated controls
+// ----------------------------------------------------------------------
+castellatedMeshControls
+{
+    maxLocalCells       8000000;
+    maxGlobalCells      60000000;
+    minRefinementCells  10;
+    nCellsBetweenLevels 4;     // smooth transitions between levels
+
+    features ();
+
+    refinementSurfaces
+    {
+        building
+        {
+            // (min max) levels: surface refined to L5 (0.47 mm cells) on the skin,
+            // with L4 (0.94 mm) elsewhere. This doubles resolution on the model.
+            level (4 5);
+            patchInfo
+            {
+                type wall;
+            }
+        }
+    }
+
+    resolveFeatureAngle 30;
+
+    refinementRegions
+    {
+        floorBox
+        {
+            mode inside;
+            levels ((1e15 2));   // L2 ~ 3.75 mm — BL strip
+        }
+
+        wakeBox
+        {
+            mode inside;
+            levels ((1e15 2));   // L2 — outer wake
+        }
+
+        nearFloorBox
+        {
+            mode inside;
+            levels ((1e15 3));   // L3 ~ 1.87 mm — BL near the building
+        }
+
+        innerWakeBox
+        {
+            mode inside;
+            levels ((1e15 3));   // L3 — immediate wake
+        }
+
+        nearBox
+        {
+            mode inside;
+            levels ((1e15 4));   // L4 ~ 0.94 mm — hugging the building
+        }
+
+        inletBox
+        {
+            mode inside;
+            levels ((1e15 4));   // L4 ~ 0.94 mm — inlet BL gradient
+        }
+    }
+
+    // Slight off-grid offset to avoid landing exactly on a cell face,
+    // which can trip "point not inside mesh" under high-rank decomposition.
+    locationInMesh ( 1.4203  0.0017  0.5021 );
+    allowFreeStandingZoneFaces true;
+}
+
+// ----------------------------------------------------------------------
+// Snap controls
+// ----------------------------------------------------------------------
+snapControls
+{
+    nSmoothPatch       3;
+    tolerance          2.0;
+    nSolveIter         50;
+    nRelaxIter         5;
+
+    nFeatureSnapIter   10;
+    implicitFeatureSnap false;
+    explicitFeatureSnap true;
+    multiRegionFeatureSnap false;
+}
+
+// ----------------------------------------------------------------------
+// Layer controls
+// ----------------------------------------------------------------------
+// Target y+ ~ 1 on the building (L5 surface cells, local size 0.47 mm).
+//   finalLayerThickness = 0.4 -> 0.188 mm
+//   expansion 1.15, 10 layers -> first ≈ 0.188 / 1.15^9 = 0.054 mm
+//   u_tau ~ 0.33 m/s -> y+ ≈ 0.054e-3 * 0.33 / 1.5e-5 = 1.2
+addLayersControls
+{
+    relativeSizes          true;
+
+    layers
+    {
+        building
+        {
+            nSurfaceLayers 10;
+        }
+    }
+
+    expansionRatio         1.15;
+    finalLayerThickness    0.4;
+    minThickness           0.1;
+
+    nGrow                  1;
+
+    featureAngle           130;
+    slipFeatureAngle       30;
+
+    nRelaxIter             10;
+    nSmoothSurfaceNormals  3;
+    nSmoothNormals         5;
+    nSmoothThickness       20;
+    maxFaceThicknessRatio  0.8;
+    maxThicknessToMedialRatio 0.5;
+    minMedialAxisAngle     90;
+    nBufferCellsNoExtrude  1;
+
+    nLayerIter             100;
+    nRelaxedIter           50;
+}
+
+// ----------------------------------------------------------------------
+// Mesh quality
+// ----------------------------------------------------------------------
+meshQualityControls
+{
+    maxNonOrtho             65;
+    maxBoundarySkewness     20;
+    maxInternalSkewness     4;
+    maxConcave              80;
+    minVol                  1e-13;
+    minTetQuality           1e-9;
+    minArea                 -1;
+    minTwist                0.02;
+    minDeterminant          0.001;
+    minFaceWeight           0.05;
+    minVolRatio             0.01;
+    minTriangleTwist        -1;
+    nSmoothScale            4;
+    errorReduction          0.75;
+
+    relaxed
+    {
+        maxNonOrtho         75;
+    }
+}
+
+debug 0;
+mergeTolerance 1e-6;

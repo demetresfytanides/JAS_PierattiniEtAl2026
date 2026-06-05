@@ -1,0 +1,104 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+| \\    /   O peration     | Version:  v2312                                  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+
+application     simpleFoam;
+
+startFrom       startTime;
+startTime       0;
+stopAt          endTime;
+endTime         5000;
+
+deltaT          1;
+
+writeControl    timeStep;
+writeInterval   100;
+purgeWrite      2;
+
+writeFormat     binary;
+writePrecision  8;
+writeCompression off;
+
+timeFormat      general;
+timePrecision   6;
+
+runTimeModifiable true;
+
+functions
+{
+    yPlus
+    {
+        type            yPlus;
+        libs            (fieldFunctionObjects);
+        writeControl    writeTime;
+        log             yes;
+    }
+
+    residuals
+    {
+        type            solverInfo;
+        libs            (utilityFunctionObjects);
+        fields          (U p k omega);
+        writeResidualFields no;
+    }
+
+    // Field-scale forceCoeffs:
+    //   magUInf = 10 m/s (U_H at building height)
+    //   rhoInf  = 1.225 kg/m^3 (air)
+    //   lRef    = H = 9.776 m
+    //   Aref    = H * spanwise extent = 9.776 * 15.26 = 149.18 m^2 (0deg orientation)
+    //   CofR    = centroid (0, 0, 4.89)
+    //   Domain blockage at 0deg = 149.18 / (200*100) = 0.75 % (well below 3% AIJ threshold)
+    forceCoeffs
+    {
+        type            forceCoeffs;
+        libs            (forces);
+        writeControl    timeStep;
+        writeInterval   10;
+        log             yes;
+
+        patches         (building);
+
+        rho             rhoInf;
+        rhoInf          1.225;
+
+        magUInf         10.0;
+        lRef            9.776;
+        Aref            149.18;
+
+        CofR            (0 0 4.89);
+
+        liftDir         (0 0 1);
+        dragDir         (1 0 0);
+        pitchAxis       (0 1 0);
+    }
+
+    // Cutting plane on y=0 for visualization
+    cuttingPlane
+    {
+        type            surfaces;
+        libs            (sampling);
+        writeControl    writeTime;
+        surfaceFormat   vtk;
+        fields          (U p);
+        surfaces
+        (
+            yMidPlane
+            {
+                type        cuttingPlane;
+                point       (0 0 0);
+                normal      (0 1 0);
+                interpolate true;
+            }
+        );
+    }
+}

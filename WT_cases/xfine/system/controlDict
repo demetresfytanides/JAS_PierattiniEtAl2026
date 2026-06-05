@@ -1,0 +1,103 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  2312                                  |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+FoamFile
+{
+    version         2;
+    format          ascii;
+    class           dictionary;
+    object          controlDict;
+}
+
+application     simpleFoam;
+
+startFrom       startTime;
+
+startTime       0;
+
+stopAt          endTime;
+
+endTime         5000;
+
+deltaT          1;
+
+writeControl    timeStep;
+
+writeInterval   100;
+
+purgeWrite      2;
+
+writeFormat     binary;
+
+writePrecision  8;
+
+writeCompression off;
+
+timeFormat      general;
+
+timePrecision   6;
+
+runTimeModifiable true;
+
+functions
+{
+    yPlus
+    {
+        type            yPlus;
+        libs            ( fieldFunctionObjects );
+        writeControl    writeTime;
+        log             yes;
+    }
+    residuals
+    {
+        type            solverInfo;
+        libs            ( utilityFunctionObjects );
+        fields          ( U p k omega );
+        writeResidualFields no;
+    }
+    forceCoeffs
+    {
+        type            forceCoeffs;
+        libs            ( forces );
+        writeControl    timeStep;
+        writeInterval   10;
+        log             yes;
+        patches         ( building );
+        rho             rhoInf;
+        rhoInf          1.225;
+        magUInf         5.5;
+        lRef            0.0183;
+        Aref            0.000558;
+        CofR            ( 1.4994 0 0.00915 );
+        liftDir         ( 0 0 1 );
+        dragDir         ( 1 0 0 );
+        pitchAxis       ( 0 1 0 );
+    }
+    profilesAtPIV
+    {
+        type            sets;
+        libs            ( sampling );
+        writeControl    writeTime;
+        interpolationScheme cell;
+        setFormat       raw;
+        fields          ( U p k omega nut );
+        sets            ( x_minus3H { type uniform ; axis z ; start ( 1.407 0 0.0001 ) ; end ( 1.407 0 0.3 ) ; nPoints 500 ; } x_0H { type uniform ; axis z ; start ( 1.46 0 0.0001 ) ; end ( 1.46 0 0.3 ) ; nPoints 500 ; } x_3H { type uniform ; axis z ; start ( 1.514 0 0.0001 ) ; end ( 1.514 0 0.3 ) ; nPoints 500 ; } x_5H { type uniform ; axis z ; start ( 1.55 0 0.0001 ) ; end ( 1.55 0 0.3 ) ; nPoints 500 ; } x_8H { type uniform ; axis z ; start ( 1.604 0 0.0001 ) ; end ( 1.604 0 0.3 ) ; nPoints 500 ; } );
+    }
+    cuttingPlane
+    {
+        type            surfaces;
+        libs            ( sampling );
+        writeControl    writeTime;
+        surfaceFormat   vtk;
+        fields          ( U p );
+        surfaces        ( yMidPlane { type cuttingPlane ; point ( 0 0 0 ) ; normal ( 0 1 0 ) ; interpolate true ; } );
+    }
+}
+
+
+// ************************************************************************* //

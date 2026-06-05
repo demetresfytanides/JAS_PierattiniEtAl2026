@@ -1,0 +1,56 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+| \\    /   O peration     | Version:  v2312                                  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      blockMeshDict;
+}
+
+// Field-scale 0deg TIER-C mesh (3-mesh GCI). bg Δ = 5.0 m.
+// Domain per AIJ/COST best practice (5H upstream, 22H downstream, 5H sides+top):
+//   x: [-100, 250] m   length 350 m
+//   y: [-100, 100] m   200 m wide
+//   z: [0, 100] m      100 m tall
+// Background: bg Δ = 2.5 m uniform. Snappy refines around building (levels 4-5).
+
+convertToMeters 1.0;
+
+vertices
+(
+    ( -100  -100   0    )   // 0
+    (  250  -100   0    )   // 1
+    (  250   100   0    )   // 2
+    ( -100   100   0    )   // 3
+    ( -100  -100  100   )   // 4
+    (  250  -100  100   )   // 5
+    (  250   100  100   )   // 6
+    ( -100   100  100   )   // 7
+);
+
+// TIER C: 70 (x) x 40 (y) x 20 (z) = 56000 bg cells. Uniform Δ = 5.0 m.
+blocks
+(
+    hex (0 1 2 3 4 5 6 7)
+        (70 40 20)
+        simpleGrading (1 1 1)
+);
+
+edges
+(
+);
+
+boundary
+(
+    inlet     { type patch; faces ( (0 3 7 4) ); }
+    outlet    { type patch; faces ( (1 2 6 5) ); }
+    sides     { type patch; faces ( (0 1 5 4) (3 2 6 7) ); }
+    top       { type patch; faces ( (4 5 6 7) ); }
+    ground    { type wall;  faces ( (0 1 2 3) ); }
+);
+
+mergePatchPairs ( );

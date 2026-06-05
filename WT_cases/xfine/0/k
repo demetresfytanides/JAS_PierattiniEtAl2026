@@ -1,0 +1,148 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2312                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      k;
+}
+
+dimensions      [0 2 -2 0 0 0 0];
+
+internalField   uniform 0.001;
+
+boundaryField
+{
+    inlet
+    {
+        type            codedFixedValue;
+        value           uniform 0.001;
+        name            WTInletK;
+
+        codeInclude
+        #{
+            #include "fvCFD.H"
+            #include <fstream>
+            #include <sstream>
+            #include <vector>
+            #include <string>
+            #include <cctype>
+        #};
+
+        code
+        #{
+            using namespace Foam;
+            const fvPatch& p = patch();
+            scalarField& field = *this;
+
+            static bool loaded = false;
+            static List<scalar> zProf;
+            static List<scalar> kProf;
+
+            if (!loaded)
+            {
+                Info<< "WTInletK: reading constant/inletProfile.dat" << nl << endl;
+                std::ifstream in("constant/inletProfile.dat");
+                if (!in)
+                {
+                    FatalErrorInFunction
+                        << "Cannot open constant/inletProfile.dat" << nl
+                        << exit(FatalError);
+                }
+
+                std::vector<scalar> zVec, kVec;
+                std::string line;
+                while (std::getline(in, line))
+                {
+                    bool allSpace = true; char firstNS = '\0';
+                    for (char c : line) {
+                        if (!std::isspace(static_cast<unsigned char>(c))) {
+                            allSpace = false; firstNS = c; break;
+                        }
+                    }
+                    if (allSpace || firstNS == '#') continue;
+
+                    std::istringstream iss(line);
+                    scalar z, u, kk, om;
+                    iss >> z >> u >> kk >> om;
+                    if (!iss.fail()) {
+                        zVec.push_back(z);
+                        kVec.push_back(kk);
+                    }
+                }
+
+                if (zVec.size() < 2)
+                {
+                    FatalErrorInFunction
+                        << "WTInletK: Not enough valid data in inletProfile.dat"
+                        << nl << exit(FatalError);
+                }
+
+                const label n = zVec.size();
+                zProf.setSize(n); kProf.setSize(n);
+                for (label i = 0; i < n; ++i) { zProf[i] = zVec[i]; kProf[i] = kVec[i]; }
+                loaded = true;
+            }
+
+            auto interp = [&](scalar zq) -> scalar
+            {
+                const label n = zProf.size();
+                if (zq <= zProf[0])   return kProf[0];
+                if (zq >= zProf[n-1]) return kProf[n-1];
+                for (label i = 0; i < n-1; ++i)
+                {
+                    if (zq >= zProf[i] && zq <= zProf[i+1])
+                    {
+                        scalar dz = zProf[i+1] - zProf[i];
+                        if (mag(dz) < SMALL) return kProf[i];
+                        scalar t = (zq - zProf[i]) / dz;
+                        return kProf[i] + t * (kProf[i+1] - kProf[i]);
+                    }
+                }
+                return kProf[n-1];
+            };
+
+            const vectorField& Cf = p.Cf();
+            forAll(Cf, faceI)
+            {
+                scalar zc = Cf[faceI].z();
+                field[faceI] = max(interp(zc), SMALL);
+            }
+        #};
+    }
+
+    outlet
+    {
+        type            inletOutlet;
+        inletValue      uniform 0.001;
+        value           uniform 0.001;
+    }
+
+    sides
+    {
+        type            kqRWallFunction;
+        value           uniform 0.001;
+    }
+
+    ceiling
+    {
+        type            kqRWallFunction;
+        value           uniform 0.001;
+    }
+
+    floor
+    {
+        type            kqRWallFunction;
+        value           uniform 0.001;
+    }
+
+    building
+    {
+        type            kLowReWallFunction;   // appropriate for y+ ~ 1 with prism layers
+        value           uniform 1e-8;
+    }
+}

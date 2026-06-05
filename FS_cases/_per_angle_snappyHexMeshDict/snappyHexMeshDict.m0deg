@@ -1,0 +1,181 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+| \\    /   O peration     | Version:  v2312                                  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      snappyHexMeshDict;
+}
+
+// Field-scale 0deg snappy. Background Δ = 2.5 m.
+//   L0 = 2.5 m   L1 = 1.25 m   L2 = 0.625 m   L3 = 0.3125 m   L4 = 0.156 m   L5 = 0.078 m
+//   Building H = 9.78 m → L5 gives ~125 cells across height
+//
+// Prism layers: ABSOLUTE first layer thickness 3 mm for y+ ≈ 100
+//   at U_H = 10 m/s, u_τ ≈ 0.5 m/s:  y+ = 0.003 * 0.5 / 1.5e-5 ≈ 100
+//   10 layers, expansion 1.3:
+//     1st = 3 mm
+//     last = 3 * 1.3^9 = 31 mm
+//     total stack = 3*(1.3^10-1)/0.3 = 41 mm
+
+castellatedMesh true;
+snap            true;
+addLayers       true;
+
+geometry
+{
+    Lefkandi_m0deg.stl
+    {
+        type triSurfaceMesh;
+        name building;
+    }
+
+    innerWakeBox
+    {
+        type searchableBox;
+        min ( -25  -30   0  );
+        max (  60   30  40  );
+    }
+
+    nearBox
+    {
+        type searchableBox;
+        min ( -30  -20   0  );
+        max (  30   20  20  );
+    }
+
+    wakeBox
+    {
+        type searchableBox;
+        min (  -25  -50   0  );
+        max (  250   50  60  );
+    }
+
+    floorBox
+    {
+        type searchableBox;
+        min ( -100 -100   0  );
+        max (  250  100  30  );
+    }
+
+    nearFloorBox
+    {
+        type searchableBox;
+        min ( -100  -60   0  );
+        max (   80   60  15  );
+    }
+
+    inletBox
+    {
+        type searchableBox;
+        min ( -100 -100   0  );
+        max (  -50  100  30  );
+    }
+}
+
+castellatedMeshControls
+{
+    maxLocalCells       10000000;
+    maxGlobalCells      80000000;
+    minRefinementCells  10;
+    nCellsBetweenLevels 4;
+
+    features ();
+
+    refinementSurfaces
+    {
+        building
+        {
+            // Surface refined to L5 (0.078 m skin cells) on inner faces,
+            // L4 (0.156 m) elsewhere on the building. Gives ~125 cells across H.
+            level (4 5);
+            patchInfo { type wall; }
+        }
+    }
+
+    resolveFeatureAngle 30;
+
+    refinementRegions
+    {
+        floorBox     { mode inside; levels ((1e15 2)); }   // L2 ~ 0.625 m
+        wakeBox      { mode inside; levels ((1e15 2)); }
+        nearFloorBox { mode inside; levels ((1e15 3)); }   // L3 ~ 0.31 m
+        innerWakeBox { mode inside; levels ((1e15 3)); }
+        inletBox     { mode inside; levels ((1e15 3)); }   // L3 at inlet BL (was L4, too aggressive)
+        nearBox      { mode inside; levels ((1e15 4)); }   // L4 ~ 0.156 m hugging building
+    }
+
+    locationInMesh ( 100.13  0.17  50.21 );    // off-grid, far from building
+    allowFreeStandingZoneFaces true;
+}
+
+snapControls
+{
+    nSmoothPatch       3;
+    tolerance          2.0;
+    nSolveIter         50;
+    nRelaxIter         5;
+    nFeatureSnapIter   10;
+    implicitFeatureSnap false;
+    explicitFeatureSnap true;
+    multiRegionFeatureSnap false;
+}
+
+// ----------------------------------------------------------------------
+// Layer controls — ABSOLUTE first layer (NOT relative)
+// First layer 3 mm absolute → y+ ≈ 100 on building
+// 10 layers, expansion ratio 1.3, total stack ~41 mm
+// ----------------------------------------------------------------------
+addLayersControls
+{
+    relativeSizes          false;        // use ABSOLUTE thicknesses
+
+    layers
+    {
+        building { nSurfaceLayers 10; }
+    }
+
+    expansionRatio         1.3;
+    firstLayerThickness    0.003;         // 3 mm absolute (y+ ≈ 100 at U_H=10 m/s)
+    minThickness           0.001;         // accept layers down to 1 mm if needed
+
+    nGrow                  1;
+    featureAngle           130;
+    slipFeatureAngle       30;
+    nRelaxIter             10;
+    nSmoothSurfaceNormals  3;
+    nSmoothNormals         5;
+    nSmoothThickness       20;
+    maxFaceThicknessRatio  0.8;
+    maxThicknessToMedialRatio 0.5;
+    minMedialAxisAngle     90;
+    nBufferCellsNoExtrude  1;
+    nLayerIter             100;
+    nRelaxedIter           50;
+}
+
+meshQualityControls
+{
+    maxNonOrtho             65;
+    maxBoundarySkewness     20;
+    maxInternalSkewness     4;
+    maxConcave              80;
+    minVol                  1e-13;
+    minTetQuality           1e-9;
+    minArea                 -1;
+    minTwist                0.02;
+    minDeterminant          0.001;
+    minFaceWeight           0.05;
+    minVolRatio             0.01;
+    minTriangleTwist        -1;
+    nSmoothScale            4;
+    errorReduction          0.75;
+    relaxed { maxNonOrtho   75; }
+}
+
+debug 0;
+mergeTolerance 1e-6;

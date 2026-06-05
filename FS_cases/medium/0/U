@@ -1,0 +1,140 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+| \\    /   O peration     | Version:  v2312                                  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volVectorField;
+    object      U;
+}
+
+dimensions      [0 1 -1 0 0 0 0];
+
+internalField   uniform (10 0 0);
+
+boundaryField
+{
+    inlet
+    {
+        type            codedFixedValue;
+        value           uniform (10 0 0);
+        name            WTInletU;
+
+        codeInclude
+        #{
+            #include "fvCFD.H"
+            #include <fstream>
+            #include <sstream>
+            #include <vector>
+            #include <string>
+            #include <cctype>
+        #};
+
+        code
+        #{
+            using namespace Foam;
+            const fvPatch& p = patch();
+            vectorField& field = *this;
+
+            static bool loaded = false;
+            static List<scalar> zProf;
+            static List<scalar> UProf;
+
+            if (!loaded)
+            {
+                Info<< "WTInletU: reading constant/inletProfile.dat" << nl << endl;
+                std::ifstream in("constant/inletProfile.dat");
+                if (!in)
+                {
+                    FatalErrorInFunction
+                        << "Cannot open constant/inletProfile.dat" << nl
+                        << exit(FatalError);
+                }
+                std::vector<scalar> zVec, uVec;
+                std::string line;
+                while (std::getline(in, line))
+                {
+                    bool allSpace = true; char firstNS = '\0';
+                    for (char c : line) {
+                        if (!std::isspace(static_cast<unsigned char>(c))) {
+                            allSpace = false; firstNS = c; break;
+                        }
+                    }
+                    if (allSpace || firstNS == '#') continue;
+                    std::istringstream iss(line);
+                    scalar z, u, kk, om;
+                    iss >> z >> u >> kk >> om;
+                    if (!iss.fail()) {
+                        zVec.push_back(z);
+                        uVec.push_back(u);
+                    }
+                }
+                if (zVec.size() < 2)
+                {
+                    FatalErrorInFunction << "WTInletU: Not enough valid data"
+                                         << nl << exit(FatalError);
+                }
+                const label n = zVec.size();
+                zProf.setSize(n); UProf.setSize(n);
+                for (label i = 0; i < n; ++i) { zProf[i] = zVec[i]; UProf[i] = uVec[i]; }
+                loaded = true;
+            }
+
+            auto interp = [](scalar z, const List<scalar>& x, const List<scalar>& y) -> scalar
+            {
+                const label n = x.size();
+                if (z <= x[0])   return y[0];
+                if (z >= x[n-1]) return y[n-1];
+                for (label i = 0; i < n-1; ++i)
+                {
+                    if (z >= x[i] && z <= x[i+1])
+                    {
+                        scalar t = (z - x[i]) / (x[i+1] - x[i]);
+                        return y[i] + t * (y[i+1] - y[i]);
+                    }
+                }
+                return y[n-1];
+            };
+
+            const vectorField& Cf = p.Cf();
+            forAll(field, faceI)
+            {
+                scalar z = Cf[faceI].z();
+                scalar Ux = interp(z, zProf, UProf);
+                field[faceI] = vector(Ux, 0.0, 0.0);
+            }
+        #};
+    }
+
+    outlet
+    {
+        type            inletOutlet;
+        inletValue      uniform (0 0 0);
+        value           uniform (10 0 0);
+    }
+
+    sides
+    {
+        type            slip;       // ABL: sides are slip (open atmosphere)
+    }
+
+    top
+    {
+        type            slip;
+    }
+
+    ground
+    {
+        type            fixedValue;
+        value           uniform (0 0 0);
+    }
+
+    building
+    {
+        type            fixedValue;
+        value           uniform (0 0 0);
+    }
+}

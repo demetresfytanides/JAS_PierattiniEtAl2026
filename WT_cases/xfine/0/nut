@@ -1,0 +1,56 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2312                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      nut;
+}
+
+dimensions      [0 2 -1 0 0 0 0];
+
+internalField   uniform 0;
+
+boundaryField
+{
+    inlet
+    {
+        type            calculated;
+        value           uniform 0;
+    }
+
+    outlet
+    {
+        type            calculated;
+        value           uniform 0;
+    }
+
+    sides
+    {
+        type            nutUSpaldingWallFunction;
+        value           uniform 0;
+    }
+
+    ceiling
+    {
+        type            nutUSpaldingWallFunction;
+        value           uniform 0;
+    }
+
+    floor
+    {
+        type            nutUSpaldingWallFunction;
+        value           uniform 0;
+    }
+
+    building
+    {
+        // nutUSpaldingWallFunction blends low/high y+; safe for y+ from ~1 to ~300
+        type            nutUSpaldingWallFunction;
+        value           uniform 0;
+    }
+}
